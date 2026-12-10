@@ -114,7 +114,9 @@ def extract_obligations(text: str, related: list[Chunk], search_fn=None) -> Obli
     raw = text
     text = clean_text(text)
     lines = [ln.strip() for ln in raw.splitlines() if ln.strip()]
-    title = next((ln for ln in lines if not ln.upper().startswith("SYNTHETIC")), lines[0] if lines else "Untitled")
+    body_lines = [ln for ln in lines if not ln.upper().startswith("SYNTHETIC")]
+    title = next((ln for ln in body_lines if re.search(r"notification|amendment|circular|adhiniyam|rules", ln, re.I)),
+                 body_lines[0] if body_lines else "Untitled")
     tl = text.lower()
     authority = next((name for key, name in AUTHORITIES if key in tl), "Unknown")
     eff = None

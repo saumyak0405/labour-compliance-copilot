@@ -124,6 +124,15 @@ def annotate_precedence(hits: list[RetrievedChunk]) -> list[PrecedenceFlag]:
                      "check the specific provision for overriding language."),
             chunk_ids=[c.chunk_id for c in central + state],
         ))
+    rules = [h.chunk for h in hits if "Central) Rules" in h.chunk.section and h.chunk.status == "active"]
+    if rules:
+        flags.append(PrecedenceFlag(
+            kind="CENTRAL_RULES_SCOPE",
+            message=("Central Rules (notified 8 May 2026) apply only where the Central Government is the "
+                     "appropriate government; most private shops and offices follow State rules under the Codes, "
+                     "which vary by state and are not in this corpus. Check the relevant state's notified rules."),
+            chunk_ids=[c.chunk_id for c in rules],
+        ))
     for h in hits:
         if h.chunk.status == "superseded":
             flags.append(PrecedenceFlag(kind="SUPERSEDED_IN_EVIDENCE",

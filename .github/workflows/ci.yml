@@ -1,5 +1,11 @@
 name: ci
 on: [push, pull_request]
+
+# Everything runs offline: mock LLM provider + hashing embeddings. No API keys or secrets needed.
+env:
+  LCC_LLM_PROVIDER: mock
+  LCC_EMBEDDINGS: hash
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -11,6 +17,16 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
-      - run: pip install -e ".[dev]"
-      - run: pytest
-      - run: python -m eval.run_eval --out eval/results.json
+      - run: pip install -e ".[dev]"          # core install, no streamlit
+      - run: pytest                           # tests/test_app.py auto-skips without streamlit
+      - run: python -m eval.run_eval --provider mock --out /tmp/results.json
+
+  ui:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev,ui]"
+      - run: pytest tests/test_app.py         # headless Streamlit AppTest

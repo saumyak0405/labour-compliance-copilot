@@ -23,6 +23,10 @@ The Central Government shall fix the floor wage taking into account minimum livi
 ## Section 13 | Fixing hours for normal working day
 The appropriate Government may fix the number of hours of work which shall constitute a normal working day, provide for a day of rest in every period of seven days, and provide for payment for work on a day of rest.
 
+## Code on Wages (Central) Rules, 2026 | Normal working day
+<!-- meta: date=2026-05-08 -->
+Under the Code on Wages (Central) Rules, 2026, notified on 8 May 2026, the normal working day of an employee whose wage period is not daily shall be fixed so that weekly working hours do not exceed forty-eight hours, and an employee who works beyond forty-eight hours in a week is entitled to overtime wages at twice the normal rate. The Central Rules apply where the Central Government is the appropriate government; State rules govern other establishments.
+
 ## Section 14 | Wages for overtime work
 Where an employee works on any day in excess of the number of hours constituting a normal working day, the employer shall pay overtime wages at a rate not less than twice the normal rate of wages.
 

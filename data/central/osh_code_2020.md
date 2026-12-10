@@ -20,9 +20,13 @@ Every employer shall ensure that the workplace is free from hazards which cause 
 ## Section 25 | Daily and weekly working hours
 No worker shall be required or allowed to work in any establishment for more than eight hours in a day. Intervals for rest and spread-over shall be as notified by the appropriate Government.
 
-## Section 25 (Draft Central Rules) | Weekly hours and spread-over
-<!-- meta: status=draft_rules; date=2020-11-19 -->
-Under the draft central rules, the working hours of a worker shall not exceed forty-eight hours in a week, and the spread-over including intervals for rest shall not exceed twelve hours in a day.
+## OSH Draft Central Rules (2025) | Draft rules for public consultation
+<!-- meta: status=superseded; date=2025-12-30 -->
+Draft Central Rules under the Occupational Safety, Health and Working Conditions Code were published for public consultation on 30 December 2025 and were replaced by the final Central Rules notified on 8 May 2026.
+
+## OSH (Central) Rules, 2026 | Weekly hours and overtime
+<!-- meta: date=2026-05-08; supersedes_ref=OSH Draft Central Rules (2025) -->
+Under the Occupational Safety, Health and Working Conditions (Central) Rules, 2026, notified on 8 May 2026, no worker shall be required to work in an establishment for more than forty-eight hours in a week. A worker who works for more than eight hours in a day as a daily wager, or for more than forty-eight hours in a week, is entitled to overtime wages at twice the rate of wages. The Central Rules apply to establishments for which the Central Government is the appropriate government; other establishments follow rules notified by the State Government, which vary by state.
 
 ## Section 26 | Weekly and compensatory holidays
 No worker shall be required or allowed to work in an establishment for more than six days in a week. Where a worker is deprived of a weekly holiday, compensatory holidays of equal number shall be allowed.

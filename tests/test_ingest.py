@@ -18,7 +18,7 @@ def test_corpus_covers_all_sources(chunks):
 def test_metadata_schema_and_status(chunks):
     assert all(isinstance(c, Chunk) for c in chunks)
     statuses = {c.status for c in chunks}
-    assert statuses == {"active", "superseded", "draft_rules"}
+    assert {"active", "superseded"} <= statuses <= {"active", "superseded", "draft_rules"}
     up = [c for c in chunks if c.act == UP]
     assert all(c.state == "Uttar Pradesh" for c in up)
     assert all(c.state == "Central" for c in chunks if c.act in CODES)
@@ -65,3 +65,37 @@ def test_long_sections_are_split_with_parent(tmp_path: Path):
     chunks = document_to_chunks(load_markdown(p))
     assert len(chunks) > 1
     assert all(c.parent_id == "longdoc::section-1" for c in chunks)
+
+
+def _text(chunks, act, section):
+    return next(c.text for c in chunks if c.act == act and c.section == section)
+
+
+def test_up_fixture_matches_2025_amendment(chunks):
+    """Locks the UP S&E (Amendment) facts, effective 19 Nov 2025, to the fixture text."""
+    s6 = _text(chunks, UP, "Section 6")
+    for phrase in ("19 November 2025", "nine hours on any day", "forty-eight hours in any week",
+                   "eleven hours on any day", "(144) hours in a quarter", "twice the rate of ordinary wages"):
+        assert phrase in s6, phrase
+    assert "twenty or more employees" in _text(chunks, UP, "Section 1")
+    reg = _text(chunks, UP, "Section 4-C")
+    assert "twenty or more employees" in reg and "within six months" in reg
+    women = _text(chunks, UP, "Women night work (as amended 2025)")
+    assert "between 7 pm and 6 am" in women and "written consent" in women and "transportation" in women
+    notice = _text(chunks, UP, "Notice for improvement (as amended 2025)")
+    assert "fifteen days" in notice and "Section 20(1)" in notice and "within five years" in notice
+    pen = _text(chunks, UP, "Penalty provisions (as amended 2025)")
+    assert "Rs 2,000" in pen and "Rs 10,000" in pen
+    old = next(c for c in chunks if c.act == UP and c.section == "Section 6 (1962 text)")
+    assert old.status == "superseded" and "eight hours" in old.text and "fifty hours in a quarter" in old.text
+
+
+def test_central_rules_dates_and_scope(chunks):
+    rules = [c for c in chunks if "(Central) Rules, 2026" in c.section]
+    assert len(rules) == 2
+    for c in rules:
+        assert c.date == "2026-05-08" and c.status == "active"
+        assert "appropriate government" in c.text  # no claim of uniform state rollout
+    for c in chunks:  # Labour Codes themselves commence 21 Nov 2025
+        if c.act in CODES and "Rules" not in c.section:
+            assert c.date == "2025-11-21"
