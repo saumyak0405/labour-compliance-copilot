@@ -32,7 +32,7 @@ Under the Occupational Safety, Health and Working Conditions (Central) Rules, 20
 No worker shall be required or allowed to work in an establishment for more than six days in a week. Where a worker is deprived of a weekly holiday, compensatory holidays of equal number shall be allowed.
 
 ## Section 27 | Extra wages for overtime
-Where a worker works in an establishment for more than the hours of work in any day or week, the worker shall be entitled to wages at the rate of twice the rate of wages in respect of overtime work. Overtime work shall require the consent of the worker, and the total number of overtime hours shall be as prescribed by the appropriate Government.
+Where a worker works in an establishment for more than the hours of work fixed under Section 25 in any day or week, the worker shall be entitled to wages at the rate of twice the rate of wages in respect of overtime work. Overtime work shall require the consent of the worker, and the total number of overtime hours shall be as prescribed by the appropriate Government.
 
 ## Section 32 | Annual leave with wages
 Every worker who has worked for one hundred and eighty days or more in an establishment in a calendar year shall be allowed leave with wages during the subsequent calendar year, calculated at the rate of one day for every twenty days of work performed.

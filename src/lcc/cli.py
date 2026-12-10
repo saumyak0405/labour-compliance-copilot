@@ -49,14 +49,17 @@ def ask(question: str,
         model: Optional[str] = None, max_revisions: int = 2,
         policy: str = typer.Option("strip", help="strip | label unverified claims"),
         as_json: bool = typer.Option(False, "--json"), trace: bool = False, verbose: bool = False,
-        fault_rate: float = typer.Option(0.0, help="mock only: inject first-draft faults to exercise the verifier")):
+        fault_rate: float = typer.Option(0.0, help="mock only: inject first-draft faults to exercise the verifier"),
+        xref: bool = typer.Option(True, "--xref/--no-xref", help="1-hop statutory cross-reference expansion"),
+        max_xref: int = typer.Option(2, help="max extra chunks per search pulled in via cross-references")):
     """Answer a compliance question with cited, claim-verified output."""
     _quiet(verbose)
     from lcc.pipeline import CompliancePipeline
 
     r = load_retriever()
     client = build_model_client(provider, model, corpus=r.chunks, mock_settings=MockSettings(fault_rate=fault_rate))
-    ans = asyncio.run(CompliancePipeline(r, client, max_revisions=max_revisions, unverified_policy=policy).ask(question))
+    ans = asyncio.run(CompliancePipeline(r, client, max_revisions=max_revisions, unverified_policy=policy,
+                                         expand_cross_refs=xref, max_cross_refs=max_xref).ask(question))
     if as_json:
         print(ans.model_dump_json(indent=2))
         return
@@ -68,6 +71,15 @@ def ask(question: str,
         for ev in ans.trace:
             t.add_row(str(ev.round), ev.agent, ev.step, ev.detail, f"{ev.duration_ms:.0f}")
         console.print(t)
+        if ans.cross_ref_edges:
+            x = Table(title="Cross-references (1 hop)")
+            for col in ("cited by", "reference", "target", "pulled in by xref"):
+                x.add_column(col)
+            for e in ans.cross_ref_edges:
+                src, tgt = r.by_id[e.source_chunk_id], r.by_id[e.target_chunk_id]
+                x.add_row(src.section, e.ref_text, f"{tgt.act[:32]}, {tgt.section}",
+                          "yes" if e.target_chunk_id in ans.cross_ref_chunk_ids else "already retrieved")
+            console.print(x)
         if ans.baseline_verification and ans.revisions_used:
             console.print(f"[yellow]Verifier loop: first draft had "
                           f"{ans.baseline_verification.count('UNSUPPORTED') + ans.baseline_verification.count('CONFLICTING')}"
@@ -76,14 +88,15 @@ def ask(question: str,
 
 
 @app.command()
-def extract(path: Path, provider: Optional[str] = None, model: Optional[str] = None, verbose: bool = False):
+def extract(path: Path, provider: Optional[str] = None, model: Optional[str] = None, verbose: bool = False,
+            xref: bool = typer.Option(True, "--xref/--no-xref", help="1-hop cross-reference expansion")):
     """Extract obligations from a new notification and diff them against the corpus."""
     _quiet(verbose)
     from lcc.extractor import ObligationExtractor
 
     r = load_retriever()
     client = build_model_client(provider, model, corpus=r.chunks)
-    out = asyncio.run(ObligationExtractor(r, client).extract(path.read_text(encoding="utf-8")))
+    out = asyncio.run(ObligationExtractor(r, client, expand_cross_refs=xref).extract(path.read_text(encoding="utf-8")))
     t = Table(title=f"What changed — {out.title[:70]}")
     for col in ("aspect", "previous", "new", "prior rule"):
         t.add_column(col)

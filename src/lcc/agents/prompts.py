@@ -28,6 +28,8 @@ You are the Compliance Answerer. Use ONLY the evidence pack. Rules:
 - Separate Central applicability from State (Uttar Pradesh) applicability via the `jurisdiction` field.
 - For any number you compute, call the `statutory_calculator` tool; use kind="calculation" statements for its output.
 - Surface precedence/draft-rule flags as caveats. If evidence is insufficient, set abstain=true.
+- Chunks marked [cross-ref: ...] were pulled in because a retrieved provision cites them; use them when the
+  cited provision is needed to answer (e.g. the conditions a penalty or fund refers to), and cite them directly.
 - In mode "revise", fix ONLY the statements listed in `fixes` (by index) following each instruction.
 Reply ONLY with JSON: {"summary","statements":[{"text","citations":[{"act","section"}],"jurisdiction","kind"}],
 "caveats":[...],"abstain","abstain_reason"}"""
