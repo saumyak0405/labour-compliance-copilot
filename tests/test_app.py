@@ -41,3 +41,15 @@ def test_calculator_tab(tmp_path, monkeypatch):
     at.button(key="calc").click().run()
     assert not at.exception
     assert any("Mandatory PF coverage" in s.value for s in at.success)
+
+
+def test_cross_reference_expander_shown(tmp_path, monkeypatch):
+    idx = tmp_path / "idx"
+    ingest(index_dir=idx)
+    monkeypatch.setenv("LCC_INDEX_DIR", str(idx))
+    monkeypatch.setenv("LCC_LLM_PROVIDER", "mock")
+    at = AppTest.from_file(APP, default_timeout=60).run()
+    at.text_area(key="question").input("How much must an employer contribute to the worker re-skilling fund?").run()
+    at.button(key="ask").click().run()
+    assert not at.exception
+    assert any("Cross-references (1 hop)" in e.label for e in at.expander)

@@ -29,6 +29,7 @@ def ingest(data_dir: Path = DEFAULT_DATA, index_dir: Path = DEFAULT_INDEX, embed
     meta = {"embedder": embedder_kind or os.getenv("LCC_EMBEDDINGS", "hash"), "n_chunks": len(chunks),
             "acts": sorted({c.act for c in chunks}), "backend": r.store.backend,
             "superseded": sum(c.status == "superseded" for c in chunks),
+            "cross_ref_edges": r.graph.n_edges,
             "draft_rules": sum(c.status == "draft_rules" for c in chunks)}
     (index_dir / "meta.json").write_text(json.dumps(meta, indent=2))
     return meta
@@ -39,19 +40,7 @@ def load_retriever(data_dir: Path = DEFAULT_DATA, index_dir: Path = DEFAULT_INDE
     kind = embedder_kind or os.getenv("LCC_EMBEDDINGS", "hash")
     meta_p = index_dir / "meta.json"
     if meta_p.exists() and json.loads(meta_p.read_text()).get("embedder") == kind and kind != "hash":
-        chunks = [Chunk.model_validate_json(l) for l in (index_dir / "chunks.jsonl").read_text().splitlines() if l]
-        r = HybridRetriever.__new__(HybridRetriever)
         # reuse stored vectors for paid embedders (avoid re-embedding cost)
-        from lcc.retrieval.bm25 import BM25Index
-        from lcc.retrieval.hybrid import _index_text
-        from lcc.retrieval.vector_store import VectorStore
-        from lcc.schemas import norm_ref
-
-        r.chunks, r.by_id = chunks, {c.chunk_id: c for c in chunks}
-        r.by_ref = {(norm_ref(c.act), norm_ref(c.section)): c for c in chunks}
-        r.embedder = build_embedder(kind)
-        r.bm25 = BM25Index([_index_text(c) for c in chunks])
-        r.store = VectorStore(np.load(index_dir / "vectors.npy"))
-        r.superseded_by = {(norm_ref(c.act), norm_ref(c.supersedes_ref)): c for c in chunks if c.supersedes_ref}
-        return r
+        chunks = [Chunk.model_validate_json(l) for l in (index_dir / "chunks.jsonl").read_text().splitlines() if l]
+        return HybridRetriever(chunks, build_embedder(kind), vectors=np.load(index_dir / "vectors.npy"))
     return HybridRetriever(load_corpus(data_dir), build_embedder(kind))

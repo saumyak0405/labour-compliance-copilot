@@ -39,7 +39,7 @@ def draft_answer(plan: QueryPlan, evidence: EvidencePack, calcs: list[CalcResult
         top_score = 0
         for rank, rc in enumerate(rcs):
             c = rc.chunk
-            if c.status == "superseded" or rank >= 3:
+            if c.status == "superseded" or (rank >= 3 and not rc.is_cross_ref):
                 continue
             ranked = sorted(split_sentences(c.text), key=lambda s: -_score(s, terms))
             if not ranked:

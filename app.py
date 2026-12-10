@@ -58,6 +58,16 @@ def run(coro):
     return asyncio.run(coro)
 
 
+def xref_rows(edges, pulled_in: set[str]) -> list[dict]:
+    rows = []
+    for e in edges:
+        src, tgt = retriever.by_id[e.source_chunk_id], retriever.by_id[e.target_chunk_id]
+        rows.append({"cited by": f"{src.act}, {src.section}", "reference": e.ref_text,
+                     "target": f"{tgt.act}, {tgt.section}",
+                     "how": "🔗 pulled in by 1-hop expansion" if e.target_chunk_id in pulled_in else "already retrieved"})
+    return rows
+
+
 # ----------------------------------------------------------------------------- sidebar
 st.sidebar.title("⚖️ Settings")
 default_provider = os.getenv("LCC_LLM_PROVIDER", "mock")
@@ -67,6 +77,9 @@ model = st.sidebar.text_input("Model", value=os.getenv("LCC_LLM_MODEL") or DEFAU
                               disabled=provider == "mock")
 max_revisions = st.sidebar.slider("Max verifier revisions", 0, 3, 2)
 policy = st.sidebar.radio("Unverified claims after budget", ["strip", "label"], horizontal=True)
+xref_on = st.sidebar.toggle("1-hop cross-reference expansion", value=True,
+                            help="Pull in provisions that a retrieved provision explicitly cites (e.g. 'under Section 70').")
+max_xref = st.sidebar.slider("Max cross-ref chunks per search", 0, 3, 2, disabled=not xref_on)
 fault_rate = st.sidebar.slider("Mock fault injection (first draft)", 0.0, 1.0, 0.0, 0.1,
                                disabled=provider != "mock",
                                help="Mock provider only: plants realistic LLM errors so you can watch the verifier fix them.")
@@ -92,11 +105,12 @@ if not (idx / "meta.json").exists():
 
 meta = json.loads((idx / "meta.json").read_text())
 retriever = get_retriever(str(idx))
-c1, c2, c3, c4 = st.columns(4)
+c1, c2, c3, c4, c5 = st.columns(5)
 c1.metric("Chunks", meta["n_chunks"])
 c2.metric("Acts / sources", len(meta["acts"]))
 c3.metric("Superseded rules tracked", meta.get("superseded", 0))
-c4.metric("Provider", provider)
+c4.metric("Reference edges", retriever.graph.n_edges)
+c5.metric("Provider", provider)
 if missing_key:
     st.error(f"`{KEY_ENV[provider]}` is not set. Add it to `.env` or switch the provider to `mock`.")
 
@@ -110,7 +124,8 @@ with tab_ask:
     if st.button("Ask", type="primary", key="ask", disabled=not q.strip() or bool(missing_key)):
         client = build_model_client(provider, model or None, corpus=retriever.chunks,
                                     mock_settings=MockSettings(fault_rate=fault_rate))
-        pipe = CompliancePipeline(retriever, client, max_revisions=max_revisions, unverified_policy=policy)
+        pipe = CompliancePipeline(retriever, client, max_revisions=max_revisions, unverified_policy=policy,
+                                  expand_cross_refs=xref_on, max_cross_refs=max_xref)
         with st.spinner("Planner → Retriever → Answerer ⇄ Verifier…"):
             try:
                 st.session_state["answer"] = run(pipe.ask(q.strip()))
@@ -152,13 +167,22 @@ with tab_ask:
             with st.expander("⚠️ Precedence & conflict flags"):
                 for f in ans.flags:
                     st.markdown(f"- `{f.kind}`: {f.message}")
+        if ans.cross_ref_edges:
+            with st.expander(f"🔗 Cross-references (1 hop): {len(ans.cross_ref_chunk_ids)} provision(s) pulled in"):
+                st.dataframe(xref_rows(ans.cross_ref_edges, set(ans.cross_ref_chunk_ids)), width="stretch",
+                             hide_index=True)
         with st.expander("🧵 Execution trace"):
             st.dataframe([t.model_dump() for t in ans.trace], width="stretch", hide_index=True)
         with st.expander("📎 Evidence pack"):
             for cid in ans.evidence_chunk_ids:
                 ch = retriever.by_id.get(cid)
                 if ch:
-                    st.markdown(f"**{ch.tag}**  \n{ch.text}")
+                    badge = ""
+                    if cid in ans.cross_ref_chunk_ids:
+                        srcs = [retriever.by_id[e.source_chunk_id].section for e in ans.cross_ref_edges
+                                if e.target_chunk_id == cid]
+                        badge = f"  \n🔗 *pulled in by 1-hop cross-reference from {', '.join(srcs) or 'a retrieved provision'}*"
+                    st.markdown(f"**{ch.tag}**{badge}  \n{ch.text}")
         st.download_button("Download answer JSON", ans.model_dump_json(indent=2), "answer.json", "application/json")
 
 # ----------------------------------------------------------------------------- extractor
@@ -176,7 +200,9 @@ with tab_extract:
     if st.button("Extract obligations", type="primary", key="extract", disabled=not text.strip() or bool(missing_key)):
         client = build_model_client(provider, model or None, corpus=retriever.chunks)
         with st.spinner("Retrieving prior rules and diffing…"):
-            st.session_state["extraction"] = run(ObligationExtractor(retriever, client).extract(text))
+            ex = ObligationExtractor(retriever, client, expand_cross_refs=xref_on, max_cross_refs=max_xref)
+            st.session_state["extraction"] = run(ex.extract(text))
+            st.session_state["extraction_trace"] = ex.trace
     out = st.session_state.get("extraction")
     if out is not None:
         st.subheader(out.title)
@@ -196,6 +222,11 @@ with tab_extract:
                     st.markdown(f"**{label}**")
                     for i in items:
                         st.markdown(f"- {i}")
+        if out.related_cross_refs:
+            with st.expander(f"🔗 Cross-references among related provisions ({len(out.related_cross_refs)})"):
+                st.dataframe(xref_rows(out.related_cross_refs, set()), width="stretch", hide_index=True)
+        for t in st.session_state.get("extraction_trace", []):
+            st.caption(f"trace · {t.step}: {t.detail}")
         with st.expander("ObligationExtraction JSON"):
             st.json(json.loads(out.model_dump_json()))
 
@@ -262,7 +293,11 @@ with tab_corpus:
     acts = sorted({c.act for c in retriever.chunks})
     sel = st.multiselect("Acts", acts, default=acts)
     show_sup = st.checkbox("Show superseded provisions", True)
+    g = retriever.graph
     rows = [{"act": c.act, "section": c.section, "state": c.state, "date": c.date, "status": c.status,
-             "supersedes": c.supersedes_ref or "", "text": c.text}
+             "supersedes": c.supersedes_ref or "",
+             "cites": ", ".join(retriever.by_id[e.target_chunk_id].section for e in g.neighbours(c.chunk_id)),
+             "cited by": ", ".join(retriever.by_id[e.source_chunk_id].section for e in g.referenced_by(c.chunk_id)),
+             "text": c.text}
             for c in retriever.chunks if c.act in sel and (show_sup or c.status != "superseded")]
     st.dataframe(rows, width="stretch", hide_index=True)

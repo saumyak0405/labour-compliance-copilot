@@ -24,8 +24,8 @@ from lcc.agents import prompts
 from lcc.agents.planning import plan_query
 from lcc.agents.verification import decompose_draft, verify_draft
 from lcc.retrieval.hybrid import HybridRetriever, dedupe_flags
-from lcc.schemas import (CalcResult, Citation, ComplianceAnswer, DraftAnswer, EvidencePack, MetadataFilter,
-                         PrecedenceFlag, QueryPlan, RetrievedChunk, Statement, SubQuery, TraceEvent,
+from lcc.schemas import (CalcResult, Citation, ComplianceAnswer, CrossRefEdge, DraftAnswer, EvidencePack,
+                         MetadataFilter, PrecedenceFlag, QueryPlan, RetrievedChunk, Statement, SubQuery, TraceEvent,
                          VerificationReport)
 from lcc.tools.calculators import run_calculation, statutory_calculator
 
@@ -49,12 +49,15 @@ def payload(obj: dict) -> str:
 class CompliancePipeline:
     def __init__(self, retriever: HybridRetriever, model_client: ChatCompletionClient, *,
                  max_revisions: int = 2, top_k: int = 3,
-                 unverified_policy: Literal["strip", "label"] = "strip") -> None:
+                 unverified_policy: Literal["strip", "label"] = "strip",
+                 expand_cross_refs: bool = True, max_cross_refs: int = 2) -> None:
         self.retriever = retriever
         self.client = model_client
         self.max_revisions = max_revisions
         self.top_k = top_k
         self.unverified_policy = unverified_policy
+        self.expand_cross_refs = expand_cross_refs
+        self.max_cross_refs = max_cross_refs
 
     # ------------------------------------------------------------------ helpers
     def _trace(self, trace: list[TraceEvent], step: str, agent: str, t0: float, detail: str, rnd: int = 0):
@@ -103,18 +106,21 @@ class CompliancePipeline:
         t0 = time.perf_counter()
         collected: list[RetrievedChunk] = []
         flags: list[PrecedenceFlag] = []
+        edges: list[CrossRefEdge] = []
         called: set[str] = set()
 
         async def hybrid_search(query: str, sub_query_id: str = "", act: Optional[str] = None,
                                 state: Optional[str] = None, include_superseded: bool = False) -> str:
             """Hybrid BM25 + dense search with RRF over the statutory corpus. Optional filters: act, state."""
+            xr = {"expand_cross_refs": self.expand_cross_refs, "max_cross_refs": self.max_cross_refs}
             res = self.retriever.search(query, MetadataFilter(act=act, state=state, include_superseded=include_superseded),
-                                        top_k=self.top_k, sub_query_id=sub_query_id or None)
+                                        top_k=self.top_k, sub_query_id=sub_query_id or None, **xr)
             if not res.chunks and act:  # act filter too narrow -> relax once
                 res = self.retriever.search(query, MetadataFilter(state=state), top_k=self.top_k,
-                                            sub_query_id=sub_query_id or None)
+                                            sub_query_id=sub_query_id or None, **xr)
             collected.extend(res.chunks)
             flags.extend(res.flags)
+            edges.extend(res.cross_ref_edges)
             called.add(sub_query_id)
             return "\n".join(f"{h.chunk.tag} {h.chunk.text[:160]}" for h in res.chunks) or "NO RESULTS"
 
@@ -126,10 +132,11 @@ class CompliancePipeline:
         missed = [s for s in sub_queries if s.id not in called]
         for s in missed:
             await hybrid_search(s.question, s.id, s.target_act, s.state, s.include_superseded)
-        pack = assemble_evidence(collected, flags)
+        pack = assemble_evidence(collected, flags, edges)
+        n_x = sum(c.is_cross_ref for c in pack.chunks)
         self._trace(trace, "retrieve" if not repair_queries else "repair_retrieve", "retriever", t0,
-                    f"{len(pack.chunks)} chunks, flags={[f.kind for f in pack.flags]}, coverage_guard_filled={len(missed)}",
-                    rnd)
+                    f"{len(pack.chunks)} chunks, flags={[f.kind for f in pack.flags]}, coverage_guard_filled={len(missed)}, "
+                    f"xref_1hop=+{n_x} chunk(s); {len(pack.cross_ref_edges)} reference edge(s) in evidence", rnd)
         return pack
 
     async def answer(self, plan: QueryPlan, evidence: EvidencePack, calcs: list[CalcResult], trace: list[TraceEvent],
@@ -279,32 +286,46 @@ class CompliancePipeline:
         return ComplianceAnswer(query=query, plan=plan, answer_markdown=md, statements=kept, calculations=calcs,
                                 flags=evidence.flags, verification=final_report, baseline_verification=baseline,
                                 revisions_used=revisions, removed_claims=removed,
-                                evidence_chunk_ids=[c.chunk.chunk_id for c in evidence.chunks], trace=trace)
+                                evidence_chunk_ids=[c.chunk.chunk_id for c in evidence.chunks],
+                                cross_ref_chunk_ids=[c.chunk.chunk_id for c in evidence.chunks if c.is_cross_ref],
+                                cross_ref_edges=evidence.cross_ref_edges, trace=trace)
 
     def _abstain(self, query, plan, trace, reason, evidence: EvidencePack | None = None) -> ComplianceAnswer:
         md = f"**I can't answer this reliably.** {reason}"
         return ComplianceAnswer(query=query, plan=plan, answer_markdown=md, statements=[], abstained=True,
                                 flags=evidence.flags if evidence else [],
                                 evidence_chunk_ids=[c.chunk.chunk_id for c in evidence.chunks] if evidence else [],
-                                trace=trace)
+                                cross_ref_chunk_ids=[c.chunk.chunk_id for c in evidence.chunks if c.is_cross_ref]
+                                if evidence else [],
+                                cross_ref_edges=evidence.cross_ref_edges if evidence else [], trace=trace)
 
 
 # --------------------------------------------------------------------------- evidence utils
-def assemble_evidence(collected: list[RetrievedChunk], flags: list[PrecedenceFlag]) -> EvidencePack:
-    """Dedupe by chunk id (keep best score), drop superseded chunks when a newer version is present."""
+def assemble_evidence(collected: list[RetrievedChunk], flags: list[PrecedenceFlag],
+                      edges: list[CrossRefEdge] | None = None) -> EvidencePack:
+    """Dedupe by chunk id. A chunk found by search beats the same chunk found only via a cross-reference;
+    two cross-reference hits on one chunk merge their `referenced_from` provenance."""
     best: dict[str, RetrievedChunk] = {}
     for rc in collected:
         cur = best.get(rc.chunk.chunk_id)
-        if cur is None or rc.rrf_score > cur.rrf_score:
-            best[rc.chunk.chunk_id] = rc
-    order = sorted(best.values(), key=lambda r: (r.sub_query_id or "~", -r.rrf_score))
+        if cur is None:
+            best[rc.chunk.chunk_id] = rc.model_copy(deep=True)
+        elif cur.is_cross_ref and not rc.is_cross_ref:
+            best[rc.chunk.chunk_id] = rc.model_copy(deep=True)
+        elif cur.is_cross_ref and rc.is_cross_ref:
+            cur.referenced_from = list(dict.fromkeys(cur.referenced_from + rc.referenced_from))
+        elif not rc.is_cross_ref and rc.rrf_score > cur.rrf_score:
+            best[rc.chunk.chunk_id] = rc.model_copy(deep=True)
+    order = sorted(best.values(), key=lambda r: (r.sub_query_id or "~", r.is_cross_ref, -r.rrf_score))
     from lcc.retrieval.hybrid import annotate_precedence
 
-    return EvidencePack(chunks=order, flags=dedupe_flags(flags + annotate_precedence(order)))
+    uniq_edges = list({(e.source_chunk_id, e.target_chunk_id): e for e in (edges or [])}.values())
+    return EvidencePack(chunks=order, flags=dedupe_flags(flags + annotate_precedence(order)),
+                        cross_ref_edges=uniq_edges)
 
 
 def merge_evidence(a: EvidencePack, b: EvidencePack) -> EvidencePack:
-    return assemble_evidence(a.chunks + b.chunks, a.flags + b.flags)
+    return assemble_evidence(a.chunks + b.chunks, a.flags + b.flags, a.cross_ref_edges + b.cross_ref_edges)
 
 
 def render_markdown(plan: QueryPlan, draft: DraftAnswer, statements: list[Statement], calcs: list[CalcResult],

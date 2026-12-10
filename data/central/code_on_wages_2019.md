@@ -40,7 +40,7 @@ Deductions from wages may be made only as authorised by the Code, such as fines,
 Every employee whose wages do not exceed such amount per month as may be determined by notification by the appropriate Government, and who has worked for not less than thirty working days in an accounting year, shall be paid an annual minimum bonus at the rate of 8.33 per cent of the wages earned or one hundred rupees, whichever is higher.
 
 ## Section 31 | Maximum bonus
-Where the allocable surplus exceeds the amount of minimum bonus payable, the employer shall pay bonus in proportion to wages, subject to a maximum of twenty per cent of the wages earned by the employee in the accounting year.
+Where the allocable surplus exceeds the amount of minimum bonus payable under Section 26, the employer shall pay bonus in proportion to wages, subject to a maximum of twenty per cent of the wages earned by the employee in the accounting year.
 
 ## Section 54 | Offences and penalties
 An employer who pays an employee less than the amount due under the Code shall be punishable with fine which may extend to fifty thousand rupees; on committing the same offence again within five years, with imprisonment up to three months or fine up to one lakh rupees, or both. Contravention of any other provision is punishable with fine which may extend to twenty thousand rupees.

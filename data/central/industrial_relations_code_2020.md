@@ -30,7 +30,7 @@ No worker employed in an industry who has been in continuous service for not les
 The special provisions relating to lay-off, retrenchment and closure apply to an industrial establishment in which not less than three hundred workers were employed on an average per working day in the preceding twelve months.
 
 ## Section 79 | Retrenchment in establishments with 300 or more workers
-No worker in an establishment covered by the special provisions shall be retrenched unless the worker has been given three months' notice in writing or wages in lieu, and the prior permission of the appropriate Government has been obtained.
+No worker in an establishment to which the special provisions under Section 77 apply shall be retrenched unless the worker has been given three months' notice in writing or wages in lieu, and the prior permission of the appropriate Government has been obtained.
 
 ## Section 83 | Worker re-skilling fund
-The employer shall contribute an amount equal to fifteen days' wages last drawn by the worker, for every worker who is retrenched, to the worker re-skilling fund, which shall be credited to the worker within forty-five days of retrenchment.
+The employer shall contribute an amount equal to fifteen days' wages last drawn by the worker, for every worker who is retrenched under Section 70, to the worker re-skilling fund, which shall be credited to the worker within forty-five days of retrenchment.

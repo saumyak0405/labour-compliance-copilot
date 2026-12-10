@@ -78,12 +78,25 @@ class MetadataFilter(_Strict):
     include_superseded: bool = False
 
 
+class CrossRefEdge(_Strict):
+    """Directed statutory reference: source chunk's text cites the target provision."""
+    source_chunk_id: str
+    target_chunk_id: str
+    kind: Literal["section", "notification", "rule", "clause"]
+    ref_text: str
+    cross_act: bool = False
+
+
 class RetrievedChunk(_Strict):
     chunk: Chunk
     rrf_score: float
     bm25_rank: Optional[int] = None
     dense_rank: Optional[int] = None
     sub_query_id: Optional[str] = None
+    # set when the chunk was pulled in by 1-hop cross-reference expansion (not by search rank)
+    is_cross_ref: bool = False
+    referenced_from: list[str] = Field(default_factory=list)
+    ref_reason: Optional[str] = None
 
 
 class PrecedenceFlag(_Strict):
@@ -102,6 +115,7 @@ class PrecedenceFlag(_Strict):
 class RetrievalResult(_Strict):
     chunks: list[RetrievedChunk]
     flags: list[PrecedenceFlag] = Field(default_factory=list)
+    cross_ref_edges: list[CrossRefEdge] = Field(default_factory=list)
 
 
 # --------------------------------------------------------------------------- planning
@@ -149,6 +163,7 @@ class CalcResult(_Strict):
 class EvidencePack(_Strict):
     chunks: list[RetrievedChunk] = Field(default_factory=list)
     flags: list[PrecedenceFlag] = Field(default_factory=list)
+    cross_ref_edges: list[CrossRefEdge] = Field(default_factory=list)
 
     def find(self, cit: Citation) -> Optional[Chunk]:
         for rc in self.chunks:
@@ -159,7 +174,8 @@ class EvidencePack(_Strict):
     def render(self) -> str:
         lines = []
         for rc in self.chunks:
-            lines.append(f"{rc.chunk.tag} (id={rc.chunk.chunk_id})\n{rc.chunk.text}")
+            xref = f" [cross-ref: {rc.ref_reason}]" if rc.is_cross_ref else ""
+            lines.append(f"{rc.chunk.tag} (id={rc.chunk.chunk_id}){xref}\n{rc.chunk.text}")
         return "\n\n".join(lines)
 
 
@@ -225,6 +241,8 @@ class ComplianceAnswer(_Strict):
     removed_claims: list[str] = Field(default_factory=list)
     abstained: bool = False
     evidence_chunk_ids: list[str] = Field(default_factory=list)
+    cross_ref_chunk_ids: list[str] = Field(default_factory=list)
+    cross_ref_edges: list[CrossRefEdge] = Field(default_factory=list)
     trace: list[TraceEvent] = Field(default_factory=list)
 
 
@@ -248,6 +266,7 @@ class ObligationExtraction(_Strict):
     penalty: list[str] = Field(default_factory=list)
     citations: list[Citation] = Field(default_factory=list)
     action_items: list[str] = Field(default_factory=list)
+    related_cross_refs: list[CrossRefEdge] = Field(default_factory=list)
 
 
 # --------------------------------------------------------------------------- eval
