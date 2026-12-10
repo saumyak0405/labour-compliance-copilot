@@ -27,6 +27,7 @@ anthropic = ["autogen-ext[anthropic]>=0.7,<0.8"]
 ollama = ["autogen-ext[ollama]>=0.7,<0.8"]
 pdf = ["pypdf>=4.0"]
 st = ["sentence-transformers>=3.0"]
+ui = ["streamlit>=1.36"]
 dev = ["pytest>=8.0", "faiss-cpu>=1.8"]
 
 [project.scripts]
@@ -39,3 +40,7 @@ where = ["src"]
 testpaths = ["tests"]
 pythonpath = [".", "tests"]
 addopts = "-q"
+filterwarnings = [
+  # emitted inside autogen_core on Python 3.14+, not by this project
+  "ignore:.*iscoroutinefunction.*:DeprecationWarning",
+]

@@ -4,12 +4,12 @@
 four Labour Codes, the **Uttar Pradesh Shops & Establishments Act (as amended 2025)** and EPFO/ESIC notifications.
 Every atomic claim is checked against a cited source before the answer reaches the user.
 
-![CI](https://img.shields.io/badge/tests-63%20passing%20offline-brightgreen) ![python](https://img.shields.io/badge/python-3.10%2B-blue) ![autogen](https://img.shields.io/badge/AutoGen-0.7-purple) ![license](https://img.shields.io/badge/license-MIT-lightgrey)
+![CI](https://github.com/saumyak0405/labour-compliance-copilot/actions/workflows/ci.yml/badge.svg) ![tests](https://img.shields.io/badge/tests-70%20passing%20offline-brightgreen) ![python](https://img.shields.io/badge/python-3.10%2B-blue) ![autogen](https://img.shields.io/badge/AutoGen-0.7-purple) ![license](https://img.shields.io/badge/license-MIT-lightgrey)
 
 ![demo](assets/demo.gif)
 
 ```
-$ lcc ask "Our UP shop employees can only work 8 hours a day and overtime is capped at 50 hours a quarter, right?"
+$ lcc ask "Our UP shop employees can only work 8 hours a day and overtime is capped at 50 hours a quarter, right?" --fault-rate 1.0
 
 State law (Uttar Pradesh)
 - ...no employer shall require or allow an adult employee to work for more than nine hours on any day or
@@ -19,7 +19,7 @@ State law (Uttar Pradesh)
 Caveats & precedence
 - Older rule Section 6 (1962 text) matched the query but is superseded by Section 6 (2025-11-19); the newer rule is used.
 Verification
-- 7/7 atomic claims SUPPORTED after 1 revision round(s).
+- 9/9 atomic claims SUPPORTED after 1 revision round(s).
 ```
 
 ---
@@ -28,7 +28,8 @@ Verification
 
 | Failure mode in compliance RAG | What goes wrong | How this repo handles it |
 |---|---|---|
-| **Stale law** | A superseded circular or pre-amendment section ranks highly and gets quoted as current law | Each chunk carries `status` and `supersedes_ref`. Retrieval excludes superseded text but **flags** that an older rule matched and which newer rule replaced it (`SUPERSEDED_EXCLUDED`). Citing a superseded provision is a hard `CONFLICTING` verdict. |
+| **Stale law** | A superseded circular, draft rule or pre-amendment section ranks highly and gets quoted as current law | Each chunk carries `status` and `supersedes_ref`. Retrieval excludes superseded text but **flags** that an older rule matched and which newer rule replaced it (`SUPERSEDED_EXCLUDED`). Citing a superseded provision is a hard `CONFLICTING` verdict. |
+| **Wrong rule-making authority** | Central Rules get applied to a private UP shop as if rollout were uniform | Central Rules (notified 8 May 2026) carry a `CENTRAL_RULES_SCOPE` caveat: they bind only where the Central Government is the appropriate government; State rules vary and are flagged, not assumed. |
 | **Multi-jurisdiction blind spots** | One noisy search returns either the Central Code or the State Act, not both | The **Query Planner** splits the question into one sub-query per (topic, act), e.g. OSH Code + UP S&E Act + Code on Wages. A coverage guard re-runs any sub-query the LLM skipped. `CENTRAL_STATE_OVERLAP` makes the answer separate Central from State applicability. |
 | **Hallucinated numbers** | LLMs get thresholds and arithmetic wrong (EPF ceiling, ESIC contributions, gratuity) | A pure-Python `statutory_calculator` tool does the arithmetic. The LLM only picks the parameters. Every number in a claim must appear in the cited text or in the calculator output. |
 | **Plausible mis-citations** | The text is right but the section number is wrong | The **Atomic Claim Verifier** decomposes the draft and checks each claim against its own citation. Mis-citations go back to the Answerer with the correct source; missing evidence goes to the Retriever with a repair query. |
@@ -46,7 +47,7 @@ flowchart LR
       B[BM25<br/>section-aware tokens] --> F[RRF fusion k=60]
       D[Dense FAISS<br/>hash / OpenAI / Ollama / ST] --> F
       F --> M[Metadata filters<br/>act · section · state · date range · include_superseded]
-      M --> PA[Precedence & Conflict Annotator<br/>SUPERSEDED · CENTRAL_STATE_OVERLAP · DRAFT_RULES]
+      M --> PA[Precedence & Conflict Annotator<br/>SUPERSEDED · CENTRAL_STATE_OVERLAP · CENTRAL_RULES_SCOPE · DRAFT_RULES]
     end
     R <--> HR
     R --> E[(Evidence pack<br/>Act / Section / State / Date / Status)]
@@ -70,16 +71,26 @@ flowchart LR
 ```bash
 git clone https://github.com/saumyak0405/labour-compliance-copilot && cd labour-compliance-copilot
 python -m venv .venv && source .venv/bin/activate
-pip install -e ".[dev]"            # add [anthropic] / [ollama] / [pdf] / [st] as needed
+pip install -e ".[dev]"            # add [ui] / [anthropic] / [ollama] / [pdf] / [st] as needed
 
-lcc ingest                          # 59 chunks · 7 acts/sources · 7 superseded · 1 draft-rule
+lcc ingest                          # 61 chunks · 7 acts/sources · 8 superseded provisions tracked
 lcc ask "We have 45 employees in Noida. What are the working-hour and overtime limits, and do we need to register?" --trace
 lcc ask "Calculate gratuity for last drawn wages Rs 40,000 per month and 7 years 8 months of service"
 lcc extract data/samples/up_se_amendment_2025_summary.txt      # diff vs 1962 text
 lcc extract data/samples/HYPOTHETICAL_esic_wage_ceiling_2027.txt
 lcc eval                            # 30-question benchmark → eval/results.json
-pytest                              # 63 tests, fully offline, ~2s
+pytest                              # 70 tests, fully offline, ~3s
 ```
+
+### Web UI (optional)
+
+```bash
+pip install -e ".[ui]"
+lcc ingest
+streamlit run app.py                # opens http://localhost:8501
+```
+
+The Streamlit app is a thin layer over the same `CompliancePipeline`, `ObligationExtractor`, `statutory_calculator` and `eval/results.json` the CLI uses. Its tabs: **Ask** (answer, claim-by-claim verdicts for the first draft and the final answer, removed claims, flags, trace, evidence), **Obligation extractor**, **Calculator**, **Benchmark** and **Corpus browser**. It runs offline with the `mock` provider; if the index hasn't been built it says so and offers a one-click build.
 
 Real models: `cp .env.example .env`, set `LCC_LLM_PROVIDER=openai` (or `anthropic`, `gemini`, `ollama`) and the API key, then run the same commands. Use `--fault-rate` only with `mock`.
 
@@ -89,7 +100,7 @@ Real models: `cp .env.example .env`, set `LCC_LLM_PROVIDER=openai` (or `anthropi
 
 | Metric (provider = `mock`, n = 30) | Baseline (first draft, no verifier) | Verified loop |
 |---|---|---|
-| Atomic claim faithfulness (SUPPORTED / all claims) | 85.7% | **100.0%** |
+| Atomic claim faithfulness (SUPPORTED / all claims) | 86.5% | **100.0%** |
 | Unsupported / conflicting claims | 17 | **0** |
 | Citation precision (grounded in evidence and verified) | — | 100.0% |
 | Citation recall (gold sections cited) | — | 97.5% |
@@ -132,14 +143,16 @@ src/lcc/
   pipeline.py    bounded AutoGen orchestration with verifier loop and trace
   extractor.py   diff-aware Obligation Extractor agent
   cli.py         lcc ingest | ask | extract | eval
+app.py           Streamlit UI (optional [ui] extra), calls the same pipeline
 eval/            qa_dataset.json, run_eval.py, results.json
-tests/           63 offline tests (ingest, retrieval, calculators, planner, verifier, pipeline, eval)
+tests/           70 offline tests (ingest + UP-amendment fact locks, retrieval, calculators, planner,
+                 verifier, pipeline, eval, headless Streamlit)
 scripts/         record_demo.sh (vhs / asciinema+agg), render_demo_gif.py (no-dependency fallback)
 ```
 
 ## Limitations and roadmap
 - The corpus is **abridged and paraphrased** (see `data/DATA_NOTICE.md`). It is for engineering demonstration, not legal advice. Production use needs official gazette ingestion (the PDF loader is ready).
-- The UP Act is the only state law included. Other states trigger a `STATE_NOT_IN_CORPUS` caveat rather than a guess.
+- The UP Act is the only state law included, and UP's own rules under the Labour Codes are not in the corpus yet. Answers say so (`CENTRAL_RULES_SCOPE`) rather than assuming the 8 May 2026 Central Rules apply to every establishment. Other states get a caveat that they are not covered.
 - Next steps: a GraphRAG layer for cross-references ("as notified under section X"), a calibrated LLM judge (agreement with human labels), state-wise minimum-wage tables, and real-model benchmark runs.
 
 ---

@@ -92,6 +92,7 @@ class PrecedenceFlag(_Strict):
         "SUPERSEDED_EXCLUDED",
         "SUPERSEDED_IN_EVIDENCE",
         "DRAFT_RULES",
+        "CENTRAL_RULES_SCOPE",
         "STATE_NOT_IN_CORPUS",
     ]
     message: str

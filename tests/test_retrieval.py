@@ -61,9 +61,27 @@ def test_include_superseded_returns_history(retriever):
     assert any(f.kind == "SUPERSEDED_IN_EVIDENCE" for f in res.flags)
 
 
-def test_central_state_overlap_and_draft_rule_flags(retriever):
-    res = retriever.search("maximum working hours per day week overtime shop Uttar Pradesh",
-                           MetadataFilter(state="Uttar Pradesh"), top_k=4)
+def test_central_state_overlap_and_central_rules_scope_flags(retriever):
+    res = retriever.search("maximum working hours per week overtime shop Uttar Pradesh",
+                           MetadataFilter(state="Uttar Pradesh"), top_k=5)
     kinds = {f.kind for f in res.flags}
     assert "CENTRAL_STATE_OVERLAP" in kinds
-    assert "DRAFT_RULES" in kinds
+    assert "CENTRAL_RULES_SCOPE" in kinds
+    msg = next(f.message for f in res.flags if f.kind == "CENTRAL_RULES_SCOPE")
+    assert "8 May 2026" in msg and "vary by state" in msg
+
+
+def test_draft_rules_flag():
+    from lcc.retrieval.hybrid import annotate_precedence
+    from lcc.schemas import Chunk, RetrievedChunk
+
+    c = Chunk(chunk_id="x", text="draft", act="Demo Code", section="Rule 1", date="2026-01-01", status="draft_rules")
+    assert [f.kind for f in annotate_precedence([RetrievedChunk(chunk=c, rrf_score=0.1)])] == ["DRAFT_RULES"]
+
+
+def test_draft_central_rules_superseded_by_final(retriever):
+    res = retriever.search("OSH central rules weekly hours draft", MetadataFilter(include_superseded=False), top_k=5)
+    assert all(h.chunk.section != "OSH Draft Central Rules (2025)" for h in res.chunks)
+    newer = retriever.newer_version(retriever.lookup("Occupational Safety, Health and Working Conditions Code, 2020",
+                                                     "OSH Draft Central Rules (2025)"))
+    assert newer.section == "OSH (Central) Rules, 2026"
