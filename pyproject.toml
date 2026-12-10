@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "labour-compliance-copilot"
+version = "0.1.0"
+description = "Multi-agent Indian labour-law compliance copilot (AutoGen) with hybrid retrieval, temporal precedence and claim-level verification"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Saumya Khubchandani" }]
+dependencies = [
+  "autogen-agentchat>=0.7,<0.8",
+  "autogen-core>=0.7,<0.8",
+  "autogen-ext[openai]>=0.7,<0.8",
+  "pydantic>=2.6",
+  "numpy>=1.26",
+  "typer>=0.12",
+  "rich>=13.7",
+  "python-dotenv>=1.0",
+]
+
+[project.optional-dependencies]
+faiss = ["faiss-cpu>=1.8"]
+anthropic = ["autogen-ext[anthropic]>=0.7,<0.8"]
+ollama = ["autogen-ext[ollama]>=0.7,<0.8"]
+pdf = ["pypdf>=4.0"]
+st = ["sentence-transformers>=3.0"]
+dev = ["pytest>=8.0", "faiss-cpu>=1.8"]
+
+[project.scripts]
+lcc = "lcc.cli:app"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = [".", "tests"]
+addopts = "-q"
